@@ -27,16 +27,28 @@ CAP = 686
 MID = CAP / 2
 ASC_LIMIT = 900
 DESC_LIMIT = -230
+SLOT_MARGIN = 20  # what an accidental's ink leaves of its slot, each side
 
 
 class Ctx:
-    def __init__(self, t, stem_v, stem_h, dot_w, weight, beam):
+    """`slot` and `widen` are the two-cell accidentals': how wide the place
+    they stand in is (two cells; Motif Notes gives them less) and how much
+    wider than in Motif Grid they are drawn there."""
+
+    def __init__(self, t, stem_v, stem_h, dot_w, weight, beam, slot=2 * CELL, widen=1.0):
         self.t = t
+        self.slot, self.widen, self.mid = slot, widen, slot / 2
         self.stem_v, self.stem_h = stem_v, stem_h
         self.nib = Nib(stem_v * weight / 2, stem_h * weight / 2)
         # A sharp's crossbars are beams: a little heavier than its stems.
         self.beam = Nib(stem_v * weight / 2, stem_h * weight * beam / 2)
         self.dot_w = dot_w  # Chivo's period, for the Kite big dot
+
+    def wide(self, ink):
+        """The factor a two-cell accidental whose ink is `ink` wide in Motif
+        Grid is drawn wider by: `widen`, or what leaves SLOT_MARGIN clear on
+        either side of the slot."""
+        return min(self.widen, (self.slot - 2 * SLOT_MARGIN) / ink)
 
 
 # ── helpers ────────────────────────────────────────────────────────────────
@@ -83,13 +95,20 @@ def sesqui_sharp(c):       return _sharp(c, 300, (-150, 0, 150), 232, rise=78)
 # The two-cell accidentals are matched by eye to one width, DW_WIDTH: a
 # sharp's beams span it, the half sharp's nine tenths, the sesquisharp's a
 # little more; a flat, whose open bowl reads wider than its ink, is about
-# four fifths of it from stem to bowl; a double sharp about as wide.
+# four fifths of it from stem to bowl; a double sharp about as wide. Motif
+# Notes draws the same signs wider (Ctx.wide): the centre lines are, the nib
+# is not, and only the double sharps grow taller with it.
 DW_WIDTH = 600
 
 
-def dw_sharp(c):           return _sharp(c, 600, (-150, 150), DW_WIDTH * 0.50, rise=100, beam_gap=245)
-def dw_half_sharp(c):      return _sharp(c, 600, (0,), DW_WIDTH * 0.45, rise=92, beam_gap=245)
-def dw_sesqui_sharp(c):    return _sharp(c, 600, (-200, 0, 200), DW_WIDTH * 0.57, rise=112, beam_gap=245)
+def _dw_sharp(c, stems, half, rise):
+    k = c.wide(2 * half)
+    return _sharp(c, c.mid, [dx * k for dx in stems], half * k, rise=rise * k, beam_gap=245)
+
+
+def dw_sharp(c):           return _dw_sharp(c, (-150, 150), DW_WIDTH * 0.50, 100)
+def dw_half_sharp(c):      return _dw_sharp(c, (0,), DW_WIDTH * 0.45, 92)
+def dw_sesqui_sharp(c):    return _dw_sharp(c, (-200, 0, 200), DW_WIDTH * 0.57, 112)
 
 
 # ── flats ──────────────────────────────────────────────────────────────────
@@ -168,10 +187,16 @@ def flat(c):               return _flat(c, 300 - FLAT_BOWL / 2, FLAT_BOWL)
 def reversed_flat(c):      return _flat(c, 300 + FLAT_BOWL / 2, FLAT_BOWL, mirror=True)
 def double_flat(c):        return _flats(c, 300, 2, FLAT_BOWL, 560)
 def triple_flat(c):        return _flats(c, 300, 3, FLAT_BOWL, 580, c.nib.scaled(0.8))
-def dw_flat(c):            return _flat(c, 600 - FLAT_BOWL_2 / 2, FLAT_BOWL_2)
-def dw_reversed_flat(c):   return _flat(c, 600 + FLAT_BOWL_2 / 2, FLAT_BOWL_2, mirror=True)
-def dw_double_flat(c):     return _flats(c, 600, 2, 300, 1000)
-def dw_triple_flat(c):     return _flats(c, 600, 3, 300, 940)
+
+
+def dw_flat(c, mirror=False):
+    bw = FLAT_BOWL_2 * c.wide(FLAT_BOWL_2)
+    return _flat(c, c.mid + (bw if mirror else -bw) / 2, bw, mirror=mirror)
+
+
+def dw_reversed_flat(c):   return dw_flat(c, mirror=True)
+def dw_double_flat(c):     return _flats(c, c.mid, 2, 300 * c.widen, 1000 * c.wide(1000))
+def dw_triple_flat(c):     return _flats(c, c.mid, 3, 300 * c.widen, 940 * c.wide(940))
 
 
 def sesqui_flat(c):
@@ -180,7 +205,8 @@ def sesqui_flat(c):
 
 
 def dw_sesqui_flat(c):
-    return _flat(c, 600, 265) + _flat(c, 600, 265, mirror=True, stem=False)
+    bw = 265 * c.wide(2 * 265)
+    return _flat(c, c.mid, bw) + _flat(c, c.mid, bw, mirror=True, stem=False)
 
 
 # ── natural, double sharp ──────────────────────────────────────────────────
@@ -192,6 +218,17 @@ def natural(c):
     for yc in (MID - 110, MID + 110):
         out += stroke([(cx - dx, yc - rise / 2), (cx + dx, yc + rise / 2)], c.beam, "vcut", "vcut")
     return out
+
+
+def short_natural(stems, slot, length, weight):
+    """Motif Notes' natural: a dash `length` units long in the middle of its
+    slot, `weight` times as thick as the letters' bars, so that what is there
+    to be read is the letter and the octave."""
+    def dash(t):
+        half, thick = length / 2, stems.h(t) * weight / 2
+        return [polygon([(slot / 2 - half, MID - thick), (slot / 2 - half, MID + thick),
+                         (slot / 2 + half, MID + thick), (slot / 2 + half, MID - thick)])]
+    return VarGlyph("uniF01B", slot, {t: dash(t) for t in MASTERS}, 0xF01B)
 
 
 def _double_sharp(c, cx, r, blob=1.5):
@@ -207,19 +244,21 @@ def _double_sharp(c, cx, r, blob=1.5):
 
 
 def double_sharp(c):       return _double_sharp(c, 300, 170)
-def dw_double_sharp(c):    return _double_sharp(c, 600, 235, blob=1.6)
+def dw_double_sharp(c):    return _double_sharp(c, c.mid, 235 * c.wide(2 * 235), blob=1.6)
 
 
 def dw_triple_sharp(c):
     """♯𝄪 — Unicode has no triple sharp (its proposal spells it this way): a
     sharp, and a double sharp just clear of its beams' ends."""
-    return _sharp(c, 345, (-105, 105), 210, rise=80, beam_gap=245) + _double_sharp(c, 845, 160, blob=1.5)
+    k = c.wide(910)
+    return (_sharp(c, c.mid - 255 * k, (-105 * k, 105 * k), 210 * k, rise=80 * k, beam_gap=245)
+            + _double_sharp(c, c.mid + 245 * k, 160 * k, blob=1.5))
 
 
 def dw_quad_sharp(c):
     """𝄪𝄪 — two large double sharps overlapping on a shared pair of blobs."""
-    r = 200
-    return _double_sharp(c, 600 - r, r, blob=1.6) + _double_sharp(c, 600 + r, r, blob=1.6)
+    r = 200 * c.wide(870)
+    return _double_sharp(c, c.mid - r, r, blob=1.6) + _double_sharp(c, c.mid + r, r, blob=1.6)
 
 
 # ── Kite ticks and the slide marks ─────────────────────────────────────────
@@ -340,23 +379,52 @@ def fast_fade(c):
 
 
 # ── vibrato waveforms: two cells, edge to edge ─────────────────────────────
-# Each is one period that starts and ends at the same height on the cell
-# edges, cut vertically there, so "" draws two seamless periods.
+# Each is ONE period as the LFO plays it from its start (engine spec §6.2): a
+# shape that starts on the middle line starts there, one that starts on a
+# crest or in a trough starts there. Every period ends at the height it began
+# at, so "" draws two seamless periods: a shape that jumps at the period's
+# edge rises (or falls) back at the right edge, the riser set in by half a
+# stem so its ink stays in the cell and meets the next copy's start.
 
 WAVE_AMP = 225
 
 
+def _riser_x(c):
+    return 1200 - c.nib.a
+
+
 def wave_sine(c):
+    """Sine, up first."""
     nodes = sample(lambda t: (1200 * t, MID + WAVE_AMP * math.sin(2 * math.pi * t)), 0.0, 1.0, 48)
     return stroke(nodes, c.nib, "vcut", "vcut")
 
 
+def wave_sine_down(c):
+    """Sine, down first: the sine half a cycle on."""
+    nodes = sample(lambda t: (1200 * t, MID - WAVE_AMP * math.sin(2 * math.pi * t)), 0.0, 1.0, 48)
+    return stroke(nodes, c.nib, "vcut", "vcut")
+
+
 def wave_ramp_down(c):
+    """Ramp down from the crest, back up at the edge."""
+    a, x = WAVE_AMP, _riser_x(c)
+    return stroke([(0, MID + a), (x, MID - a), (x, MID + a + c.nib.b)], c.nib, "vcut")
+
+
+def wave_ramp_up(c):
+    """Ramp up from the trough, back down at the edge."""
+    a, x = WAVE_AMP, _riser_x(c)
+    return stroke([(0, MID - a), (x, MID + a), (x, MID - a - c.nib.b)], c.nib, "vcut")
+
+
+def wave_ramp_down_mid(c):
+    """Ramp down from the middle line: the ramp down half a cycle on."""
     a = WAVE_AMP
     return stroke([(0, MID), (600, MID - a), (600, MID + a), (1200, MID)], c.nib, "vcut", "vcut")
 
 
-def wave_ramp_up(c):
+def wave_ramp_up_mid(c):
+    """Ramp up from the middle line: the ramp up half a cycle on."""
     a = WAVE_AMP
     return stroke([(0, MID), (600, MID + a), (600, MID - a), (1200, MID)], c.nib, "vcut", "vcut")
 
@@ -366,10 +434,33 @@ def wave_triangle(c):
     return stroke([(0, MID), (300, MID + a), (900, MID - a), (1200, MID)], c.nib, "vcut", "vcut")
 
 
+def _square(c, first, second):
+    """Half a period at `first`, half at `second` (offsets from the middle
+    line), back to `first` at the edge."""
+    x = _riser_x(c)
+    back = c.nib.b if first > second else -c.nib.b
+    return stroke([(0, MID + first), (600, MID + first), (600, MID + second), (x, MID + second),
+                   (x, MID + first + back)], c.nib, "vcut")
+
+
 def wave_square(c):
-    a = WAVE_AMP
-    return stroke([(0, MID + a), (300, MID + a), (300, MID - a), (900, MID - a), (900, MID + a),
-                   (1200, MID + a)], c.nib, "vcut", "vcut")
+    """Square, up first: from the crest to the trough."""
+    return _square(c, WAVE_AMP, -WAVE_AMP)
+
+
+def wave_square_down(c):
+    """Square, down first: the square half a cycle on."""
+    return _square(c, -WAVE_AMP, WAVE_AMP)
+
+
+def wave_square_up_only(c):
+    """Impulse Tracker's square: up for half a period, then on the middle line."""
+    return _square(c, WAVE_AMP, 0)
+
+
+def wave_square_down_only(c):
+    """Scream Tracker 3's square: down for half a period, then on the middle line."""
+    return _square(c, -WAVE_AMP, 0)
 
 
 RANDOM_LEVELS = (-0.2, 0.85, -0.75, 0.4)
@@ -387,6 +478,27 @@ def wave_random(c):
         nodes.append((edges[i], levels[i]))
     nodes.append((1200, levels[-1]))
     return stroke(nodes, c.nib, "vcut", "vcut")
+
+
+SMOOTH_RANDOM_LEVELS = (0.0, 0.85, -0.75, 0.4)
+
+
+def wave_smooth_random(c):
+    """Smooth random: a fresh level each half period, eased into by a half
+    cosine as the engine eases (so the curve is flat at every level and turns
+    no corner), from the middle line where a fresh LFO starts and back to it
+    at the edge, so that two copies join."""
+    a = WAVE_AMP
+    levels = [MID + a * v for v in SMOOTH_RANDOM_LEVELS] + [MID + a * SMOOTH_RANDOM_LEVELS[0]]
+    seg = 1200 / (len(levels) - 1)
+
+    def at(t):
+        i = min(int(t * (len(levels) - 1)), len(levels) - 2)
+        f = t * (len(levels) - 1) - i
+        e = (1 - math.cos(math.pi * f)) / 2
+        return (seg * (i + f), levels[i] + (levels[i + 1] - levels[i]) * e)
+
+    return stroke(sample(at, 0.0, 1.0, 64), c.nib, "vcut", "vcut")
 
 
 # ── the table ──────────────────────────────────────────────────────────────
@@ -436,23 +548,40 @@ GRID_PUA = [
     (0xF043, "uniF043", 2, wave_random),
     (0xF044, "uniF044", 2, wave_ramp_up),
     (0xF045, "uniF045", 2, wave_triangle),
+    (0xF046, "uniF046", 2, wave_sine_down),
+    (0xF047, "uniF047", 2, wave_ramp_down_mid),
+    (0xF048, "uniF048", 2, wave_ramp_up_mid),
+    (0xF049, "uniF049", 2, wave_square_down),
+    (0xF04A, "uniF04A", 2, wave_square_up_only),
+    (0xF04B, "uniF04B", 2, wave_square_down_only),
+    (0xF04C, "uniF04C", 2, wave_smooth_random),
 ]
 
 
-def build_symbols(table, stems, weight, beam, cell=CELL, slant=0.0, y0=0.0):
+# The accidentals of a note's name, on one slot: Motif Notes'.
+NOTE_ACCIDENTALS = [row for row in GRID_PUA if 0xF010 <= row[0] <= 0xF01A]
+
+
+def build_symbols(table, stems, weight, beam, cell=CELL, slant=0.0, y0=0.0, slot=None, widen=1.0):
     """VarGlyphs for `table`, drawn at each master with that master's nib.
-    `stems` is a widths.Stems; `slant` shears them for an italic."""
+    `stems` is a widths.Stems; `slant` shears them for an italic. With `slot`,
+    `table` holds two-cell accidentals alone, and each is drawn `widen` times
+    as wide on an advance of `slot` units (see Ctx)."""
     out = []
     for cp, name, cells, design in table:
         masters = {}
         for t in MASTERS:
-            c = Ctx(t, stems.v(t), stems.h(t), stems.dot(t), weight, beam)
+            c = Ctx(t, stems.v(t), stems.h(t), stems.dot(t), weight, beam, slot or 2 * CELL, widen)
             outline = design(c)
             if cell != CELL:
                 k = cell / CELL
                 outline = [[(x * k, y, on) for x, y, on in ct] for ct in outline]
             if slant:
                 outline = [[(x + slant * (y - y0), y, on) for x, y, on in ct] for ct in outline]
+            if slot:
+                # Between a letter and a digit it is the ink that must stand
+                # in the middle (a triple sharp is two unlike halves).
+                outline = _centre_h(outline, slot / 2)
             masters[t] = outline
-        out.append(VarGlyph(name, round(cells * cell), masters, cp))
+        out.append(VarGlyph(name, slot or round(cells * cell), masters, cp))
     return out

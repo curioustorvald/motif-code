@@ -1,7 +1,8 @@
 """The specimen images: Motif Code at work in an editor, highlighted the way
 Microtone's Motif editor highlights code — in Syntello, the light colour
 scheme its code colours follow (specimen/Syntello.v1.icls, an IntelliJ
-scheme, read here as it stands) — and every weight at a glance.
+scheme, read here as it stands) — Motif Mono in a terminal in the same
+colours, and every weight of both at a glance.
 
 Drawn with Pillow from the static fonts the build has just made, at 40 px:
 every advance Motif Code has (450, 600, 750 and 1200 units) is then a whole
@@ -13,6 +14,7 @@ Python and JavaScript are lexed by Pygments and coloured with the scheme's
 attributes for each kind of token, the way IntelliJ draws them.
 """
 
+import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -565,6 +567,104 @@ def render_editor(runs, first, count, scheme, faces, title, caret, out):
     if caret_item:
         x = x0 + caret_item[3] + round(caret_item[2].getlength(name[:2]))
         d.rectangle((x - 1, top(caret_row) + 6, x + 1, top(caret_row) + LINE - 7), fill=scheme.fg)
+    _window(img, scheme).save(out)
+
+
+# ── a terminal ──────────────────────────────────────────────────────────────
+
+# The session's colours, as Syntello's attributes.
+INKS = {"blue": "DEFAULT_ATTRIBUTE", "sky": "DEFAULT_FUNCTION_CALL", "teal": "CUSTOM_KEYWORD3_ATTRIBUTES",
+        "purple": "DEFAULT_CONSTANT", "red": "DEFAULT_STRING", "orange": "DEFAULT_NUMBER",
+        "grey": "DEFAULT_LINE_COMMENT"}
+
+
+def _braille_scope(columns, rows, fn):
+    """fn(0…1) → -1…1, drawn in braille dots: `rows` strings of `columns`."""
+    dots = {}
+    w, h = columns * 2, rows * 4
+    last = None
+    for x in range(w):
+        y = round((1 - fn(x / (w - 1))) / 2 * (h - 1))
+        for yy in range(min(y, last if last is not None else y), max(y, last if last is not None else y) + 1):
+            bit = (0x01, 0x02, 0x04, 0x40)[yy % 4] if x % 2 == 0 else (0x08, 0x10, 0x20, 0x80)[yy % 4]
+            dots[(x // 2, yy // 4)] = dots.get((x // 2, yy // 4), 0) | bit
+        last = y
+    return ["".join(chr(0x2800 + dots.get((x, y), 0)) for x in range(columns)) for y in range(rows)]
+
+
+def terminal_session():
+    """Rows of (text, ink, paper, bold, italic) runs: a prompt, a file tree,
+    code page 437 whole, and what programs draw with blocks and braille."""
+    def run(text, ink=None, paper=None, bold=False, italic=False):
+        return text, ink, paper, bold, italic
+
+    def prompt(command):
+        return [run(" ~/motif-code ", "paper", "sky", True), run("\ue0b0", "sky", "teal"),
+                run(" \ue0a0 master ", "paper", "teal", True), run("\ue0b0", "teal"), run(" " + command)]
+
+    page = [" " if b == 0 else "☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼"[b - 1] if b < 32 else "⌂" if b == 127
+            else bytes([b]).decode("cp437").replace("\xa0", " ") for b in range(256)]
+    left = [[run("╔═", "grey"), run(" code page 437 ", None, None, True), run("═" * 18 + "╗", "grey")]]
+    inks = ["purple", None, None, None, "blue", "teal", "sky", "orange"]
+    for r in range(8):
+        left.append([run("║ ", "grey"), run("".join(page[32 * r:32 * r + 32]) + " ", inks[r]), run("║", "grey")])
+    left.append([run("╚" + "═" * 34 + "╝", "grey")])
+
+    wide = 40
+    wave = _braille_scope(wide - 2, 4, lambda t: 0.62 * math.sin(6 * math.pi * t) + 0.36 * math.sin(18 * math.pi * t))
+    bars = "".join("▁▂▃▄▅▆▇█"[min(7, int(8 * abs(math.sin(0.55 * i) * math.cos(0.13 * i))))] for i in range(wide - 9))
+    right = [[run("╭─", "grey"), run(" scope ", None, None, True), run("─" * (wide - 8) + "╮", "grey")]]
+    right += [[run("│", "grey"), run(f" {row} ", "teal"), run("│", "grey")] for row in wave]
+    right += [[run("├" + "─" * wide + "┤", "grey")],
+              [run("│", "grey"), run(" level  "), run(bars, "purple"), run(" │", "grey")],
+              [run("│", "grey"), run(" build  "), run("█" * 20 + "▌", "sky"), run("░" * 10, "grey"), run(" │", "grey")],
+              [run("│", "grey"), run(" lanes  "), run("▐█▌▐█▌", "teal"), run("▐▒▌", "orange"), run("▐█▌▐█▌", "teal"),
+               run("▐░▌" * 4, "grey"), run(" " * (wide - 35)), run("│", "grey")],
+              [run("╰" + "─" * wide + "╯", "grey")]]
+    rows = [prompt("tree -L 1 fonts"),
+            [run("fonts", "blue", None, True)],
+            [run("├── "), run("ttf", "blue", None, True)],
+            [run("├── "), run("variable", "blue", None, True)],
+            [run("└── "), run("webfonts", "blue", None, True)],
+            []]
+    rows += [a + [run("  ")] + b for a, b in zip(left, right)]
+    rows += [[],
+             [run("✔", "teal", None, True), run(" ┌┬┐ ┏┳┓ ╓╥╖ ╒╤╕ ┎┰┒ ┍┯┑  "), run("bold ┌┬┐ ┏┳┓ ╔╦╗", None, None, True),
+              run("  "), run("italic ┌┬┐ ╔╦╗", None, None, False, True), run("  ← ↑ → ↓ ⇒ ↵  ✘ ⚠ ℹ")],
+             [run("✔", "teal", None, True), run(" ├┼┤ ┣╋┫ ╟╫╢ ╞╪╡ ┠╂┨ ┝┿┥  "), run("     ├┼┤ ┣╋┫ ╠╬╣", None, None, True),
+              run("  "), run("       ├┼┤ ╠╬╣", None, None, False, True), run("  ● ○ ◐ ◆ ◇ ■  ♯ ♮ ♭")],
+             [run("✔", "teal", None, True), run(" └┴┘ ┗┻┛ ╙╨╜ ╘╧╛ ┖┸┚ ┕┷┙  "), run("     └┴┘ ┗┻┛ ╚╩╝", None, None, True),
+              run("  "), run("       └┴┘ ╚╩╝", None, None, False, True), run("  ⇧ ⌃ ⌥ ⌘ ⏎ ⌫  λ ∀ ∈")],
+             [],
+             [run("❯ ", "purple", None, True), run("█", "sky")]]
+    return rows
+
+
+def render_terminal(rows, scheme, faces, title, out):
+    """A terminal window: every character on its own cell, the cell rounded up
+    to whole pixels, as terminals have it."""
+    ink = {name: scheme.style(key)[0] for name, key in INKS.items()}
+    ink.update({None: scheme.fg, "paper": scheme.bg})
+    cell_w, cell_h = math.ceil(SIZE * 0.6), math.ceil(SIZE * 1.19)
+    base = round(SIZE * 0.94)
+    pad, bar = 36, 76
+    width = max(sum(len(r[0]) for r in row) for row in rows) * cell_w + 2 * pad
+    height = bar + len(rows) * cell_h + 2 * pad
+    img = Image.new("RGB", (width, height), scheme.bg)
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, width, bar - 1), fill=scheme.colors["GUTTER_BACKGROUND"])
+    d.line((0, bar - 1, width, bar - 1), fill=scheme.colors["TEARLINE_COLOR"], width=1)
+    d.text((width // 2, bar // 2 + 2), title, font=faces["label"], fill=scheme.fg, anchor="mm")
+    placed = []
+    for r, row in enumerate(rows):
+        x, y = pad, bar + pad + r * cell_h
+        for text, colour, paper, bold, italic in row:
+            if paper:
+                d.rectangle((x, y, x + len(text) * cell_w - 1, y + cell_h - 1), fill=ink[paper])
+            placed += [(x + i * cell_w, y + base, ch, faces[(bold, italic)], ink[colour]) for i, ch in enumerate(text)]
+            x += len(text) * cell_w
+    for x, y, ch, font, colour in placed:
+        d.text((x, y), ch, font=font, fill=colour, anchor="ls")
     _window(img, scheme).save(out)
 
 

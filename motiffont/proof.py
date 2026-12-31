@@ -9,9 +9,19 @@ from pathlib import Path
 PUA = "".join(chr(c) for c in (0xF000, 0xF001, 0xF002, 0xF003, 0xF004, 0xF00C, 0xF00D, 0xF00E, 0xF00F))
 DW = "".join(chr(c) for c in range(0xF010, 0xF01B))
 SENT = "".join(chr(c) for c in range(0xF030, 0xF034))
-WAVES = "".join(chr(c) * 2 + " " for c in range(0xF040, 0xF045))
+WAVES = "".join(chr(c) * 2 + " " for c in range(0xF040, 0xF04C))
 MUSIC = "\u266F\u266E\u266D\U0001D12A\U0001D12B\U0001D260\U0001D1EB\U0001D1EC\U0001D1ED\U0001D1EE"
 LU = "黃大太夾姑仲蕤林夷南無應"
+
+# Motif Mono as it is released: a box in every style, then the signs.
+TERMINAL = [
+    "┌─┬─┐┏━┳━┓╔═╦═╗╭─┬─╮┍━┯━┑╓─╥─╖╒═╤═╕", "├─┼─┤┣━╋━┫╠═╬═╣│ ╳ │┝━┿━┥╟─╫─╢╞═╪═╡", "└─┴─┘┗━┻━┛╚═╩═╝╰─┴─╯┕━┷━┙╙─╨─╜╘═╧═╛",
+    "░▒▓█▉▊▋▌▍▎▏▁▂▃▄▅▆▇█▀▐▖▗▘▙▚▛▜▝▞▟ ⣀⣤⣶⣿⠛⠉", "┄┅┈┉╌╍╴╸╶╺╼╾ ⎛⎝⎡⎣⎧⎨⎩⌠⌡⎺⎻⎼⎽⎿ \uE0A0\uE0A2\uE0B0\uE0B1\uE0B2\uE0B3\uE0B4\uE0B6",
+    "←↑→↓↔↕↖↗↘↙↞↠↤↦↩↪↰↱↲↳↴↵↶↷↺↻⇄⇅⇐⇑⇒⇓⇔⇕⇠⇢⇤⇥⇧⇪➜➤➦",
+    "■□▣▤▧▩▪▫▬▮▰▲△▴▶▷▸►▼◀◆◇◈◉○◌◎●◐◒◔◕◖◘◙◠◢◦◧◩◫◯◰◴◸⬡⬢", "☺☻☼♀♂♠♡♢♣♥♦♪♫⌂☐☑☒✓✔✕✖✗✘❮❯❱⚠⚙⎈⚑☰ℹ★☆✦✢✳✶✻✽",
+    "⌃⌄⌘⌥⌫⎇⎋⏎⏏⏻⏸⏹⏺⏭␣␀␉␊␛␤\uFFFD∀∃∈∉∅∇∓∘∝∠∥∧∨∩∪∴∼≃≅≡≢≪≫⊂⊆⊕⊗⊢⊥⋮⋯⋱",
+    "ΓΔΘΣΦΩαδεθλμπστφ ‖‼⁇‾⁺⁻⁼⁽⁾₊₋₌₍₎",
+]
 
 SAMPLES = {
     "motif-grid": [
@@ -24,11 +34,18 @@ SAMPLES = {
         LU[:6] + "4 " + LU[6:] + "5",
         "A-4 01 \uF00C20 \uF00E1F E0102 ····· \uF0304 0A",
     ],
+    "motif-notes": [
+        "C\uF01B4 D\uF0105 E\uF0113 F\uF0154 G\uF0170 A\uF0168 B\uF0189",
+        "H\uF0126 M\uF0134 W\uF0142 Q\uF0197 O\uF01A1 I\uF01B0 J\uF0103",
+        "?\uF01B0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        LU[:6] + "4 " + LU[6:] + "5",
+    ],
     "motif-transport": ["Oct 4  Inst 01  Step 1", "Cue 012 Row 3F BPM 125.0 Spd 06", "O0O0 0123456789ABCDEF"],
     "motif-code": ["fn arp(i, l) { let MmWw = [i, I, l] }", "illustrate Maximum WWW mmm iiii llll",
                    "O0O0 0123456789 ()[]{}<>=+-*/%", "C♯4 D♭3 " + LU[:4]],
     "motif-mono": ["$5000 $1EAB 0x7F Int3 01 ·· C#4", "illustrate Maximum WWW mmm iiii llll",
                    "O0O0 0123456789 ()[]{}<>=+-*/%", "C♯4 D♭3 " + LU[:4]],
+    "motif-mono-terminal": TERMINAL, "motif-mono-terminal-italic": TERMINAL,
     "motif-code-italic": ["fn arp(i, l) { let MmWw = [i, I, l] }", "illustrate Maximum WWW mmm iiii llll",
                           "O0O0 0123456789 ()[]{}<>=+-*/%"],
 }
